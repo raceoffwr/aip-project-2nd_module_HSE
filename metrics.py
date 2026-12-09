@@ -1,69 +1,47 @@
 """Расчёт параметров полёта по измерениям из загрузчика CSV."""
 
-from math import asin, cos, dist, hypot, isfinite, radians, sin, sqrt
+from math import asin, cos, hypot, isfinite, radians, sin, sqrt
 from sys import float_info
 
 
 EARTH_RADIUS_M = 6_371_000
-LOCAL_FIELDS = {
-    "time": "time_s",
-    "altitude": "altitude_m",
-    "speed": "speed_m_s",
-    "battery": "battery_pct",
+FIELD_LIMITS = {
+    "latitude": (-90, 90),
+    "longitude": (-180, 180),
+    "speed": (0, float_info.max),
+    "battery": (0, 100),
 }
 
 
 def measurement_values(points, field):
-    """Извлекает числовой столбец, сохраняя порядок измерений.
+    """Извлекает числовой столбец в исходном порядке измерений.
 
-    Args:
-        points: Список словарей, по одному на каждое измерение.
-        field: Имя числового поля, например `altitude`.
-
-    Returns:
-        Список чисел в единицах выбранного поля.
-
-    Raises:
-        ValueError: Поле отсутствует, значение некорректно или вне диапазона.
+    :param points: Список измерений из загрузчика CSV.
+    :param field: Имя столбца, например altitude.
+    :returns: Список значений в единицах выбранного столбца.
+    :raises ValueError: Поле отсутствует или значение некорректно.
     """
-    if points and isinstance(points[0], dict) and field not in points[0]:
-        local_field = LOCAL_FIELDS.get(field)
-        if local_field in points[0]:
-            field = local_field
+    low, high = FIELD_LIMITS.get(field, (-float_info.max, float_info.max))
     values = []
     for index, point in enumerate(points, start=1):
         try:
             value = point[field]
         except (KeyError, TypeError) as error:
-            message = f"Измерение {index}: нет поля {field}."
-            raise ValueError(message) from error
+            raise ValueError(f"Измерение {index}: нет поля {field}") from error
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise ValueError(f"Измерение {index}: {field} должно быть числом.")
-        if not -float_info.max <= value <= float_info.max:
+        if not low <= value <= high:
             raise ValueError(f"Измерение {index}: {field} вне диапазона.")
-        if field == "latitude" and not -90 <= value <= 90:
-            raise ValueError(f"Измерение {index}: широта вне диапазона ±90°.")
-        if field == "longitude" and not -180 <= value <= 180:
-            raise ValueError(f"Измерение {index}: долгота вне диапазона ±180°.")
-        if field in ("speed", "speed_m_s") and value < 0:
-            raise ValueError(f"Измерение {index}: скорость меньше нуля.")
-        if field in ("battery", "battery_pct") and not 0 <= value <= 100:
-            raise ValueError(f"Измерение {index}: заряд вне границ 0–100 %.")
         values.append(value)
     return values
 
 
 def measurement_times(points):
-    """Проверяет, что запись содержит хотя бы один интервал времени.
+    """Проверяет порядок измерений.
 
-    Args:
-        points: Список измерений с полем `time` в секундах.
-
-    Returns:
-        Список исходных отметок времени в секундах.
-
-    Raises:
-        ValueError: Точек меньше двух, время некорректно или не возрастает.
+    :param points: Список измерений с полем time в секундах.
+    :returns: Список исходных отметок времени в секундах.
+    :raises ValueError: Точек меньше двух или время некорректно.
     """
     if len(points) < 2:
         raise ValueError("Для анализа нужны хотя бы два измерения.")
@@ -75,14 +53,11 @@ def measurement_times(points):
 
 
 def _geographic_segment(start, end):
-    """Вычисляет длину воздушного участка с учётом перепада высоты.
+    """Вычисляет длину одного участка с учётом перепада высоты.
 
-    Args:
-        start: Широта, долгота (градусы) и высота (метры) первой точки.
-        end: Те же три координаты второй точки.
-
-    Returns:
-        Длина участка в метрах. Земля считается сферой.
+    :param start: Широта, долгота (градусы) и высота (метры) первой точки.
+    :param end: Те же три координаты второй точки.
+    :returns: Длина участка в метрах для сферической модели Земли.
     """
     lat1, lon1, height1 = start
     lat2, lon2, height2 = end
@@ -96,58 +71,37 @@ def _geographic_segment(start, end):
 
 
 def flight_distance(points):
-    """Суммирует длины трёхмерных отрезков между соседними точками.
+    """Суммирует длины участков между соседними точками.
 
-    Args:
-        points: Список измерений с широтой latitude, долготой longitude
-            (градусы) и высотой altitude (метры), в порядке полёта.
-            Для локальной записи также допустимы x_m, y_m и altitude_m.
-
-    Returns:
-        Пройденное расстояние в метрах.
-
-    Raises:
-        ValueError: Точек меньше двух, координаты некорректны или длина
-            пути слишком велика для представления числом с плавающей точкой.
+    :param points: Измерения в порядке полёта с полями latitude,
+        longitude (градусы) и altitude (метры).
+    :returns: Пройденное расстояние в метрах.
+    :raises ValueError: Недостаточно точек, ошибка координат или переполнение.
     """
     if len(points) < 2:
         raise ValueError("Для расчёта пути нужны хотя бы два измерения.")
-    first = points[0]
-    if isinstance(first, dict) and ("x_m" in first or "y_m" in first):
-        fields = ("x_m", "y_m", "altitude_m")
-        segment_length = dist
-    else:
-        fields = ("latitude", "longitude", "altitude")
-        segment_length = _geographic_segment
-    columns = [measurement_values(points, field) for field in fields]
-    positions = list(zip(*columns))
+    latitudes = measurement_values(points, "latitude")
+    longitudes = measurement_values(points, "longitude")
+    heights = measurement_values(points, "altitude")
+    positions = list(zip(latitudes, longitudes, heights))
     distance = 0.0
     for start, end in zip(positions, positions[1:]):
-        distance += segment_length(start, end)
+        distance += _geographic_segment(start, end)
     if not isfinite(distance):
         raise ValueError("Длина пути слишком велика для расчёта.")
     return distance
 
 
 def calculate_metrics(points):
-    """Вычисляет показатели для отчёта о полёте.
+    """Рассчитывает семь показателей для JSON-отчёта.
 
-    Args:
-        points: Список измерений в порядке возрастания времени. Поля —
-            time (с), latitude и longitude (градусы), altitude (м),
-            speed (м/с) и battery (заряд в процентах от 0 до 100).
-
-    Returns:
-        Словарь чисел для JSON. distance_m — длина пути, duration_s —
-        длительность, average_speed_m_s — путь за единицу времени,
-        max_speed_m_s — наибольшая измеренная скорость. min_altitude_m
-        и max_altitude_m — крайние высоты. battery_used_pp — разность
-        начального и конечного заряда в процентных пунктах.
-
-    Raises:
-        ValueError: Запись слишком короткая, нарушен порядок времени,
-            отсутствует поле, исходное или рассчитанное значение
-            выходит за допустимые пределы.
+    :param points: Измерения по возрастанию time (с). Остальные поля —
+        latitude и longitude (градусы), altitude (м), speed (м/с), battery (%).
+    :returns: Словарь: distance_m — путь, duration_s — длительность,
+        average_speed_m_s — путь за единицу времени, max_speed_m_s — пик
+        измеренной скорости, min_altitude_m и max_altitude_m — крайние высоты,
+        battery_used_pp — разность начального и конечного заряда в п. п.
+    :raises ValueError: Некорректная запись или переполнение при расчёте.
     """
     times = measurement_times(points)
     duration = times[-1] - times[0]

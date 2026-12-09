@@ -38,7 +38,7 @@ def test_save_pngs_in_selected_folders(flight, tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("field, value", [
-    ("time_s", 103), ("speed_m_s", -1), ("altitude_m", float("inf")),
+    ("time", 103), ("speed", -1), ("altitude", float("inf")),
 ])
 def test_bad_measurement_creates_no_files(flight, tmp_path, field, value):
     flight[2][field] = value

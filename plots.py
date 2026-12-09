@@ -12,16 +12,11 @@ from metrics import measurement_times, measurement_values
 def _flight_figure(times, values, label):
     """Строит линейный график одного показателя.
 
-    Args:
-        times: Время измерений в секундах.
-        values: Значения показателя в том же порядке.
-        label: Подпись вертикальной оси с единицей измерения.
-
-    Returns:
-        Фигура Matplotlib с одним графиком.
-
-    Raises:
-        ValueError: Длины рядов различаются или измерений меньше двух.
+    :param times: Время измерений в секундах.
+    :param values: Значения показателя в том же порядке.
+    :param label: Название и единица измерения вертикальной оси.
+    :returns: Фигура Matplotlib с одним графиком.
+    :raises ValueError: Длины рядов различаются или точек меньше двух.
     """
     if len(times) != len(values) or len(times) < 2:
         raise ValueError("Нужны ряды одной длины хотя бы из двух точек.")
@@ -34,61 +29,51 @@ def _flight_figure(times, values, label):
     return figure
 
 
-def _same_file(first, second):
-    """Проверяет, указывают ли пути на один файл.
+def _check_paths(speed, altitude):
+    """Проверяет, что у графиков разные выходные файлы.
 
-    Args:
-        first: Первый абсолютный путь (Path).
-        second: Второй абсолютный путь (Path).
-
-    Returns:
-        True для совпадающих путей или ссылок на один существующий файл.
+    :param speed: Путь для графика скорости.
+    :param altitude: Путь для графика высоты.
+    :returns: None.
+    :raises ValueError: Пути ведут к одному файлу.
     """
-    if first == second:
-        return True
-    return first.exists() and second.exists() and first.samefile(second)
+    if speed == altitude or (
+        speed.exists() and altitude.exists() and speed.samefile(altitude)
+    ):
+        raise ValueError("Для двух графиков нужны разные файлы.")
 
 
 def save_plots(points, speed_path, altitude_path):
-    """Сохраняет графики в PNG, создавая нужные каталоги.
+    """Сохраняет графики скорости и высоты по времени в PNG.
 
-    Args:
-        points: Список измерений с полями time (с), speed (м/с)
-            и altitude (м) по возрастанию времени.
-        speed_path: Имя выходного файла графика скорости (строка или Path).
-        altitude_path: Имя выходного файла графика высоты (строка или Path).
-
-    Returns:
-        None. Оба изображения сохраняются по указанным путям.
-
-    Raises:
-        ValueError: Некорректные измерения или конфликт выходных путей.
-        OSError: Каталог или файл не удалось создать или записать.
+    :param points: Измерения с полями time (с), speed (м/с) и altitude (м).
+    :param speed_path: Выходной файл графика скорости (строка или Path).
+    :param altitude_path: Выходной файл графика высоты (строка или Path).
+    :returns: None. Недостающие папки создаются при сохранении.
+    :raises ValueError: Некорректные измерения или конфликт выходных путей.
+    :raises OSError: Ошибка создания папки или записи файла.
     """
     times = measurement_times(points)
     speeds = measurement_values(points, "speed")
     heights = measurement_values(points, "altitude")
     speed_path = Path(speed_path).resolve()
     altitude_path = Path(altitude_path).resolve()
-    if _same_file(speed_path, altitude_path):
-        raise ValueError("Для двух графиков нужны разные файлы.")
-    paths = (speed_path, altitude_path)
-    for path, other in (paths, paths[::-1]):
+    _check_paths(speed_path, altitude_path)
+    for path in (speed_path, altitude_path):
         if path.exists() and not path.is_file():
             raise ValueError(f"Путь для графика должен быть файлом: {path}")
-        if path in other.parents:
-            raise ValueError("Имя файла нельзя использовать как папку.")
+    if (speed_path in altitude_path.parents
+            or altitude_path in speed_path.parents):
+        raise ValueError("Имя файла нельзя использовать как папку.")
     speed_path.parent.mkdir(parents=True, exist_ok=True)
     altitude_path.parent.mkdir(parents=True, exist_ok=True)
 
-    speed = _flight_figure(times, speeds, "Скорость, м/с")
-    altitude = _flight_figure(times, heights, "Высота, м")
     with TemporaryDirectory(dir=speed_path.parent) as speed_dir, \
             TemporaryDirectory(dir=altitude_path.parent) as altitude_dir:
         new_speed = Path(speed_dir) / "speed.png"
         new_altitude = Path(altitude_dir) / "altitude.png"
-        speed.savefig(new_speed, format="png")
-        altitude.savefig(new_altitude, format="png")
+        _flight_figure(times, speeds, "Скорость, м/с").savefig(new_speed)
+        _flight_figure(times, heights, "Высота, м").savefig(new_altitude)
 
         # Если вторая замена не удастся, восстановим прежнюю пару графиков.
         backup = Path(speed_dir) / "previous.png"
@@ -96,8 +81,7 @@ def save_plots(points, speed_path, altitude_path):
             copy2(speed_path, backup)
         new_speed.replace(speed_path)
         try:
-            if _same_file(speed_path, altitude_path):
-                raise ValueError("Для двух графиков нужны разные файлы.")
+            _check_paths(speed_path, altitude_path)
             new_altitude.replace(altitude_path)
         except (OSError, ValueError):
             if backup.exists():
