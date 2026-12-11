@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 from matplotlib.image import imread
@@ -58,3 +59,14 @@ def test_bad_geographic_coordinate(field, bad):
     end[field] = bad
     with pytest.raises(ValueError, match="Измерение 2"):
         flight_distance([start, end])
+
+
+def test_example_distance_matches_recorded_speeds():
+    """Время, координаты и показания скорости согласованы в учебном примере."""
+    path = Path(__file__).resolve().parents[1] / "examples" / "flight.csv"
+    points = load_flight_data(path)
+    for start, end in zip(points, points[1:]):
+        seconds = end["time"] - start["time"]
+        mean_speed = (start["speed"] + end["speed"]) / 2
+        distance = flight_distance([start, end])
+        assert mean_speed * seconds == pytest.approx(distance, abs=0.1)

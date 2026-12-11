@@ -6,6 +6,7 @@ from sys import float_info
 
 EARTH_RADIUS_M = 6_371_000
 FIELD_LIMITS = {
+    "time": (0, float_info.max),
     "latitude": (-90, 90),
     "longitude": (-180, 180),
     "speed": (0, float_info.max),
@@ -105,8 +106,6 @@ def calculate_metrics(points):
     """
     times = measurement_times(points)
     duration = times[-1] - times[0]
-    if duration > float_info.max:
-        raise ValueError("Длительность полёта слишком велика для расчёта.")
     distance = flight_distance(points)
     average_speed = distance / duration
     if not isfinite(average_speed):

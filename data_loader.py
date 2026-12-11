@@ -10,6 +10,7 @@
 import argparse
 import csv
 import math
+from itertools import chain, tee
 from pathlib import Path
 
 
@@ -20,15 +21,26 @@ class FlightDataError(Exception):
     """Ошибка в файле или данных."""
 
 
-def find_delimiter(first_line):
-    """Подбирает разделитель CSV по первой строке.
+def find_delimiter(first_line, following_lines=()):
+    """Подбирает разделитель CSV по полям заголовка.
 
-    :param first_line: первая строка файла.
-    :returns: ";" для файлов Excel, иначе ",".
+    :param first_line: первая строка заголовка.
+    :param following_lines: следующие строки для полей с переносом строки.
+    :returns: точка с запятой или запятая.
     """
-    if ";" in first_line and "," not in first_line:
-        return ";"
-    return ","
+    matches = {}
+    # Проверяем один заголовок двумя разделителями, включая поля в кавычках.
+    copies = tee(chain([first_line], following_lines))
+    for delimiter, lines in zip((",", ";"), copies):
+        try:
+            fields = next(csv.reader(lines, delimiter=delimiter))
+        except csv.Error:
+            fields = []
+        known = set(COLUMNS).intersection(normalize_header(fields))
+        matches[delimiter] = len(known)
+    if max(matches.values()) >= 2:
+        return max(matches, key=matches.get)
+    return ";" if ";" in first_line and "," not in first_line else ","
 
 
 def check_file(path):
@@ -51,6 +63,46 @@ def check_file(path):
         raise FlightDataError(f"Файл пустой: {path}")
 
 
+def _table_records(path, skip_comments=False):
+    """Читает CSV с физическими номерами начала записей.
+
+    :param path: путь к файлу.
+    :param skip_comments: пропускать строки, начинающиеся с #.
+    :returns: список пар (номер строки, ячейки).
+    :raises FlightDataError: ошибка чтения, кодировки или формата CSV.
+    """
+    number = 1
+    try:
+        with path.open("r", encoding="utf-8-sig", newline="") as file:
+            header_line = next(
+                (line for line in file
+                 if line.strip() and not is_comment_row([line])),
+                "",
+            )
+            delimiter = find_delimiter(header_line, file)
+            file.seek(0)
+            records = []
+            for line in file:
+                comment = is_comment_row([line])
+                # Комментарий всегда занимает одну физическую строку.
+                source = [line] if comment else chain([line], file)
+                reader = csv.reader(
+                    source, delimiter=delimiter, strict=not comment,
+                )
+                row = next(reader)
+                if not (skip_comments and comment):
+                    records.append((number, row))
+                number += reader.line_num
+            return records
+    except UnicodeDecodeError as error:
+        raise FlightDataError(f"Файл не в UTF-8: {path}") from error
+    except csv.Error as error:
+        message = f"Ошибка формата CSV: строка {number} ({path})"
+        raise FlightDataError(message) from error
+    except OSError as error:
+        raise FlightDataError(f"Файл не читается: {error}") from error
+
+
 def read_table(path):
     """Читает все строки CSV.
 
@@ -58,16 +110,7 @@ def read_table(path):
     :returns: список строк, каждая строка — список ячеек.
     :raises FlightDataError: файл не в UTF-8 или не читается.
     """
-    try:
-        # utf-8-sig понимает и UTF-8, и файлы с BOM из Excel.
-        with path.open("r", encoding="utf-8-sig", newline="") as file:
-            delimiter = find_delimiter(file.readline())
-            file.seek(0)
-            return list(csv.reader(file, delimiter=delimiter))
-    except UnicodeDecodeError:
-        raise FlightDataError(f"Файл не в UTF-8: {path}")
-    except (OSError, csv.Error) as error:
-        raise FlightDataError(f"Файл не читается: {error}")
+    return [row for _, row in _table_records(path)]
 
 
 def is_empty_row(row):
@@ -92,7 +135,7 @@ def is_comment_row(row):
 
 
 def normalize_header(header):
-    """Убирает пробелы и нижний регистр в названиях.
+    """Убирает пробелы и приводит названия к нижнему регистру.
 
     :param header: названия столбцов.
     :returns: нормализованные названия.
@@ -110,20 +153,15 @@ def read_csv(path):
     path = Path(path)
     check_file(path)
 
-    table = read_table(path)
-    if not table:
-        raise FlightDataError(f"Файл пустой: {path}")
-
-    header = normalize_header(table[0])
-    if not any(header):
+    records = _table_records(path, skip_comments=True)
+    records = [(n, row) for n, row in records if not is_empty_row(row)]
+    if not records:
         raise FlightDataError(f"Нет заголовка: {path}")
 
-    rows = []
-    for number, row in enumerate(table[1:], start=2):
-        if is_empty_row(row) or is_comment_row(row):
-            continue
-        rows.append((number, row))
-
+    header = normalize_header(records[0][1])
+    if not any(name in COLUMNS for name in header):
+        raise FlightDataError(f"Нет заголовка с полями полёта: {path}")
+    rows = records[1:]
     if not rows:
         raise FlightDataError(f"Нет измерений: {path}")
     return header, rows

@@ -718,3 +718,47 @@ def test_main_without_path(monkeypatch, capsys):
 
     assert main() == 1
     assert "Не указан путь" in capsys.readouterr().out
+
+
+def test_preamble_and_separator_in_extra_header(tmp_path):
+    header = HEADER.replace(",", ";") + ';"заметка, текст"'
+    path = make_file(
+        tmp_path, '\ufeff# заголовок,"\n\n' + header + '\n0;1;2;3;4;100;ок\n',
+    )
+    assert load_flight_data(path)[0]["battery"] == 100
+    assert read_csv(path)[1][0][0] == 4
+
+
+def test_multiline_field_preserves_physical_line_numbers(tmp_path):
+    path = make_file(
+        tmp_path, HEADER + ',note\n0,1,2,3,4,100,"начало\n# продолжение"\n'
+        '1,1,2,3,-1,90,ок\n',
+    )
+    assert read_csv(path)[1][0][1][-1] == "начало\n# продолжение"
+    with pytest.raises(FlightDataError, match="строка 4"):
+        load_flight_data(path)
+
+
+def test_quote_in_comment_cannot_hide_next_record(tmp_path):
+    path = make_file(tmp_path, HEADER + '\n# отметка,"\n0,1,2,3,4,100\n')
+    assert len(load_flight_data(path)) == 1
+
+
+def test_quoted_hash_in_extra_column_is_data(tmp_path):
+    path = make_file(tmp_path, 'note,' + HEADER + '\n"#старт",0,1,2,3,4,100\n')
+    assert load_flight_data(path)[0]["time"] == 0
+
+
+def test_unclosed_quote_reports_start_of_broken_record(tmp_path):
+    path = make_file(
+        tmp_path, HEADER + ',note\n0,1,2,3,4,100,"начало\n1,1,2,3,4,90,ок\n',
+    )
+    with pytest.raises(FlightDataError, match="формата CSV: строка 2"):
+        load_flight_data(path)
+
+
+def test_multiline_extra_header_before_required_columns(tmp_path):
+    header = '"дополнительное\nполе";' + HEADER.replace(",", ";")
+    path = make_file(tmp_path, header + "\nок;0;1;2;3;4;100\n")
+    assert read_csv(path)[1][0][0] == 3
+    assert load_flight_data(path)[0]["speed"] == 4
