@@ -70,6 +70,7 @@ def test_unordered_time_inside_flight(flight, time):
 
 @pytest.mark.parametrize("field, value", [
     ("time", float("nan")),
+    ("time", -1),
     ("longitude", float("-inf")),
     ("altitude", None),
     ("speed", True),
@@ -92,7 +93,6 @@ def test_missing_coordinate(flight):
 
 @pytest.mark.parametrize("first, last, message", [
     ({"altitude": -1e308}, {"altitude": 1e308}, "Длина пути"),
-    ({"time": -1e308}, {"time": 1e308}, "Длительность"),
     ({"time": 0}, {"time": 1e-308, "longitude": 100}, "Средняя скорость"),
     ({}, {"longitude": 10**400}, "Измерение 2"),
 ])
