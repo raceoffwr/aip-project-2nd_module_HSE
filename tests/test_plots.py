@@ -88,3 +88,34 @@ def test_second_save_failure_restores_old_pair(
         assert speed.read_bytes() == b"previous speed"
     else:
         assert not speed.exists()
+
+
+@pytest.mark.filterwarnings("error::RuntimeWarning")
+@pytest.mark.parametrize("values", [
+    [0, 1.79e308], [-1.79e308, 1.79e308], [1.79e308, 1.79e308],
+])
+def test_extreme_values_fit_on_both_axes(values, tmp_path):
+    times = [0, 1.79e308]
+    figure = _flight_figure(times, values, "Высота, м")
+    figure.savefig(tmp_path / "plot.png")
+    axes = figure.axes[0]
+    line = axes.lines[0]
+    assert axes.get_xlabel() == "Время, с (×10³⁰⁷)"
+    assert axes.get_ylabel() == "Высота, м (×10³⁰⁷)"
+    assert list(line.get_xdata()) == pytest.approx([0, 17.9])
+    assert list(line.get_ydata()) == pytest.approx([v / 1e307 for v in values])
+    low, high = axes.get_ylim()
+    assert low <= min(values) / 1e307 <= max(values) / 1e307 <= high
+
+
+@pytest.mark.filterwarnings("error::RuntimeWarning")
+def test_extreme_speed_keeps_original_time_and_data(tmp_path):
+    speeds = [0, 1.79e308]
+    figure = _flight_figure([0, 10], speeds, "Скорость, м/с")
+    figure.savefig(tmp_path / "speed.png")
+    axes = figure.axes[0]
+    assert axes.get_xlabel() == "Время, с"
+    assert axes.get_ylabel() == "Скорость, м/с (×10³⁰⁷)"
+    assert list(axes.lines[0].get_xdata()) == [0, 10]
+    assert list(axes.lines[0].get_ydata()) == pytest.approx([0, 17.9])
+    assert speeds == [0, 1.79e308]

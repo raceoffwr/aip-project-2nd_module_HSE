@@ -20,13 +20,27 @@ def _flight_figure(times, values, label):
     """
     if len(times) != len(values) or len(times) < 2:
         raise ValueError("Нужны ряды одной длины хотя бы из двух точек.")
+    times, time_label = _scale_axis(times, "Время, с")
+    values, label = _scale_axis(values, label)
     figure = Figure(figsize=(7, 4), layout="constrained")
     axes = figure.subplots()
     axes.plot(times, values, marker="o", markersize=3)
-    axes.set_xlabel("Время, с")
+    axes.set_xlabel(time_label)
     axes.set_ylabel(label)
     axes.grid(True, alpha=0.3)
     return figure
+
+
+def _scale_axis(values, label):
+    """Оставляет запас для расчёта границ и делений оси в Matplotlib.
+
+    :param values: Числа для одной оси графика.
+    :param label: Подпись оси с единицей измерения.
+    :returns: Значения для графика и подпись с учётом масштаба.
+    """
+    if any(abs(value) >= 1e307 for value in values):
+        return [value / 1e307 for value in values], label + " (×10³⁰⁷)"
+    return values, label
 
 
 def _check_paths(speed, altitude):
