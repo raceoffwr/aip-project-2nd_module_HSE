@@ -346,7 +346,10 @@ def format_row(values, widths=None):
     """
     cells = [format_number(values[name]) for name in COLUMNS]
     if widths is not None:
-        cells = [cell.ljust(widths[name]) for name, cell in zip(COLUMNS, cells)]
+        cells = [
+            cell.ljust(widths[name])
+            for name, cell in zip(COLUMNS, cells)
+        ]
     return " | ".join(cells)
 
 
