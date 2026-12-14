@@ -37,7 +37,8 @@ HEADER = "time,latitude,longitude,altitude,speed,battery"
 def make_file(tmp_path, text, name="flight.csv"):
     """Создаёт файл и возвращает путь."""
     path = tmp_path / name
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="
+")
     return path
 
 
