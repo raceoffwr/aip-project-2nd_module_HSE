@@ -3,13 +3,10 @@ import pytest
 
 @pytest.fixture
 def flight():
-    columns = (
-        "time", "latitude", "longitude", "altitude", "speed", "battery",
-    )
-    readings = [
-        (100, 55, 37, -2, 0, 100),
-        (103, 55, 37, 10, 9, 94),
-        (112, 55, 37, -5, 2, 96),
-        (118, 55, 37, -2, 0, 88),
+    location = dict(latitude=55, longitude=37)
+    return [
+        dict(location, time=100, altitude=-2, speed=0, battery=100),
+        dict(location, time=103, altitude=10, speed=9, battery=94),
+        dict(location, time=112, altitude=-5, speed=2, battery=96),
+        dict(location, time=118, altitude=-2, speed=0, battery=88),
     ]
-    return [dict(zip(columns, row)) for row in readings]
