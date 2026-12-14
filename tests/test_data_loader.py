@@ -622,6 +622,22 @@ def test_print_preview_zero(capsys):
     assert len(capsys.readouterr().out.strip().splitlines()) == 1
 
 
+def test_print_preview_aligns_columns(capsys):
+    """Разделители стоят на одних позициях в каждой строке."""
+    first = make_values()
+    second = dict(first, latitude=1.0, altitude=100.0, speed=12.5)
+
+    print_preview([first, second], 2)
+
+    lines = capsys.readouterr().out.splitlines()
+    separators = [
+        [index for index, char in enumerate(line) if char == "|"]
+        for line in lines
+    ]
+    assert len(lines) == 3
+    assert separators[0] == separators[1] == separators[2]
+
+
 def test_print_summary(capsys):
     """Сводка показывает количество и границы времени."""
     rows = [make_values(), dict(make_values(), time=2.5)]

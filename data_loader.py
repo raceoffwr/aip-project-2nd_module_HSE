@@ -337,13 +337,17 @@ def format_number(value):
     return f"{value:g}"
 
 
-def format_row(values):
+def format_row(values, widths=None):
     """Превращает одно измерение в строку текста.
 
     :param values: числа одной строки.
+    :param widths: ширина столбцов или None без выравнивания.
     :returns: ячейки, соединённые через " | ".
     """
-    return " | ".join(format_number(values[name]) for name in COLUMNS)
+    cells = [format_number(values[name]) for name in COLUMNS]
+    if widths is not None:
+        cells = [cell.ljust(widths[name]) for name, cell in zip(COLUMNS, cells)]
+    return " | ".join(cells)
 
 
 def print_preview(rows, limit=3):
@@ -353,9 +357,17 @@ def print_preview(rows, limit=3):
     :param limit: сколько строк показать.
     :returns: None.
     """
-    print(" | ".join(COLUMNS))
-    for row in rows[:limit]:
-        print(format_row(row))
+    visible_rows = rows[:limit]
+    widths = {
+        name: max(
+            [len(name)]
+            + [len(format_number(row[name])) for row in visible_rows]
+        )
+        for name in COLUMNS
+    }
+    print(" | ".join(name.ljust(widths[name]) for name in COLUMNS))
+    for row in visible_rows:
+        print(format_row(row, widths))
 
 
 def print_summary(rows):
