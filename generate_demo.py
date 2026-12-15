@@ -1,4 +1,4 @@
-"""Создание демонстрационной записи полёта с двумя выбросами."""
+"""Создание демонстрационной записи полёта с выбросами или без них."""
 
 import argparse
 import csv
@@ -10,10 +10,29 @@ from data_loader import COLUMNS
 from metrics import EARTH_RADIUS_M
 
 
-def generate_demo(path):
+def make_measurement(time, anomalies=True):
+    """Формирует одно измерение для демонстрационного полёта.
+
+    :param time: Время от начала полёта в секундах.
+    :param anomalies: Добавлять ли сбои датчиков на 20-й и 40-й секундах.
+    :returns: Время, широта, долгота, высота, скорость и заряд батареи.
+    """
+    latitude = 55.75 + degrees(4 * time / EARTH_RADIUS_M)
+    speed = 4
+    altitude = 20
+    if anomalies and time == 20:
+        speed = 12
+    if anomalies and time == 40:
+        altitude = 35
+    battery = 100 - time / 10
+    return [time, latitude, 37.61, altitude, speed, battery]
+
+
+def generate_demo(path, anomalies=True):
     """Записывает минуту полёта с шагом в пять секунд.
 
     :param path: Путь к новому CSV-файлу (строка или Path).
+    :param anomalies: Добавлять ли скачки скорости и высоты.
     :returns: None. Создаёт недостающие папки.
     :raises FileExistsError: Указанный файл уже существует.
     :raises OSError: Невозможно создать папку или записать файл.
@@ -24,12 +43,7 @@ def generate_demo(path):
         writer = csv.writer(file)
         writer.writerow(COLUMNS)
         for time in range(0, 61, 5):
-            # Движение на север со скоростью 4 м/с, два сбоя датчиков.
-            latitude = 55.75 + degrees(4 * time / EARTH_RADIUS_M)
-            speed = 12 if time == 20 else 4
-            altitude = 35 if time == 40 else 20
-            battery = 100 - time / 10
-            writer.writerow([time, latitude, 37.61, altitude, speed, battery])
+            writer.writerow(make_measurement(time, anomalies))
 
 
 def main(argv=None):
@@ -41,9 +55,13 @@ def main(argv=None):
     """
     parser = argparse.ArgumentParser(description="Генератор данных о полёте")
     parser.add_argument("csv", help="Путь к новому CSV-файлу")
+    parser.add_argument(
+        "--no-anomalies", action="store_true",
+        help="Создать полёт без скачков скорости и высоты",
+    )
     args = parser.parse_args(argv)
     try:
-        generate_demo(args.csv)
+        generate_demo(args.csv, anomalies=not args.no_anomalies)
     except FileExistsError as error:
         print(f"Ошибка: {error.filename} уже существует.", file=sys.stderr)
         return 1

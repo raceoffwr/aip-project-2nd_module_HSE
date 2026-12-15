@@ -7,9 +7,8 @@ from generate_demo import main as demo_main
 from main import main
 
 
-def test_demo_flight_to_report_and_plots(tmp_path):
-    csv_path = tmp_path / "данные" / "полёт.csv"
-    assert demo_main([str(csv_path)]) == 0
+def test_demo_flight_to_report_and_plots(tmp_path, create_demo):
+    csv_path = create_demo()
     points = load_flight_data(csv_path)
     assert list(points[0]) == list(COLUMNS)
     assert [point["time"] for point in points] == list(range(0, 61, 5))
@@ -33,6 +32,20 @@ def test_demo_flight_to_report_and_plots(tmp_path):
     ]
     assert imread(speed).size > 0
     assert imread(altitude).size > 0
+
+
+def test_demo_without_anomalies(tmp_path, create_demo):
+    csv_path = create_demo("--no-anomalies")
+    points = load_flight_data(csv_path)
+    assert len(points) == 13
+    for point in points:
+        assert point["speed"] == 4
+        assert point["altitude"] == 20
+
+    report = tmp_path / "report.json"
+    assert main([str(csv_path), "--report", str(report), "--no-plots"]) == 0
+    data = json.loads(report.read_text(encoding="utf-8"))
+    assert data["anomalies"] == []
 
 
 def test_demo_keeps_existing_file(tmp_path, capsys):
