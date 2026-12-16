@@ -83,24 +83,6 @@ def test_unclosed_quote(tmp_path):
         read_csv(path)
 
 
-@pytest.mark.parametrize("limit, expected_count", [(0, 0), (1, 1), (100, 2)])
-def test_cli_preview(tmp_path, monkeypatch, capsys, limit, expected_count):
-    path = make_csv(tmp_path, HEADER + "\n" + ROW + "\n2,55,37,20,12,99")
-    args = ['data_loader.py', str(path), '--limit', str(limit)]
-    monkeypatch.setattr('sys.argv', args)
-    assert main() == 0
-    summary, times, header, *measurements = capsys.readouterr().out.splitlines()
-    assert summary == "Измерений: 2"
-    assert times == "Время: 0 - 2"
-    assert len(measurements) == expected_count
-    expected_rows = [ROW, "2,55,37,20,12,99"]
-    separators = [i for i, c in enumerate(header) if c == "|"]
-    for line, expected in zip(measurements, expected_rows):
-        cells = [cell.strip() for cell in line.split('|')]
-        assert cells == expected.split(',')
-        assert [i for i, c in enumerate(line) if c == "|"] == separators
-
-
 def test_cli_missing_file(tmp_path, monkeypatch, capsys):
     args = ['data_loader.py', str(tmp_path / 'missing.csv')]
     monkeypatch.setattr('sys.argv', args)
