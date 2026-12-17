@@ -25,11 +25,11 @@ def find_delimiter(first_line, following_lines=()):
     """Подбирает разделитель CSV по полям заголовка.
 
     :param first_line: первая строка заголовка.
-    :param following_lines: следующие строки для полей с переносом строки.
+    :param following_lines: строки для многострочных полей.
     :returns: точка с запятой или запятая.
     """
     matches = {}
-    # Проверяем один заголовок двумя разделителями, включая поля в кавычках.
+    # Проверяем оба разделителя с учётом полей в кавычках.
     copies = tee(chain([first_line], following_lines))
     for delimiter, lines in zip((",", ";"), copies):
         try:
