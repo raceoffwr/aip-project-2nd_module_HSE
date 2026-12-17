@@ -2,7 +2,7 @@
 
 import pytest
 
-from data_loader import FlightDataError, load_flight_data, main, read_csv
+from data_loader import FlightDataError, load_flight_data, read_csv
 
 
 HEADER = "time,latitude,longitude,altitude,speed,battery"
@@ -83,8 +83,12 @@ def test_unclosed_quote(tmp_path):
         read_csv(path)
 
 
-def test_cli_missing_file(tmp_path, monkeypatch, capsys):
-    args = ['data_loader.py', str(tmp_path / 'missing.csv')]
-    monkeypatch.setattr('sys.argv', args)
-    assert main() == 1
-    assert "не найден" in capsys.readouterr().out
+def test_missing_file(tmp_path):
+    path = tmp_path / "missing.csv"
+
+    try:
+        load_flight_data(path)
+    except FlightDataError as error:
+        assert "не найден" in str(error)
+    else:
+        pytest.fail("Ожидалась ошибка отсутствия файла")
